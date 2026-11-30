@@ -123,7 +123,10 @@ export class IgnisignHttpApi {
           console.info("[Ignisign SDK] Initialized and Connected");
       }
     } catch (e) {
-      console.error(e)
+      const status = e && e.response && e.response.status;
+      console.error(status
+        ? `[Ignisign SDK] Initialization failed (status ${status})`
+        : "[Ignisign SDK] Initialization failed");
     }
 
   }

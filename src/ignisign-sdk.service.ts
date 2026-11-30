@@ -684,7 +684,10 @@ export class IgnisignSdk extends IgnisignHttpApi {
       return (checkResult && checkResult.isValid)
 
     } catch (e) {
-      console.error("check webhook token", e)
+      const status = e && e.response && e.response.status;
+      console.error(status
+        ? `check webhook token failed (status ${status})`
+        : "check webhook token failed");
     }
   }
 

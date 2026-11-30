@@ -5,38 +5,53 @@ import {IgnisignSdkExecutionContext} from "./ignisign-sdk.models";
 const ERRORS_WARN : IGNISIGN_ERROR_CODES[] = [];
 const IGNISIGN_ERROR_TEXT = "IGNISIGN SDK EXCEPTION"
 
-const SENSITIVE_KEYS = ['apiKey', 'appSecret', 'secret', 'token', 'jwtToken', 'authorization', 'password', 'privateKey', 'client_secret', 'verificationToken'];
+const SENSITIVE_KEYS = ['apiKey', 'appSecret', 'secret', 'token', 'jwtToken', 'authorization', 'password', 'privateKey', 'client_secret', 'verificationToken', 'code_verifier', 'codeVerifier'];
 
 const isSensitiveKey = (key: string): boolean => {
   const lowerKey = key.toLowerCase();
   return SENSITIVE_KEYS.some(sensitiveKey => lowerKey.includes(sensitiveKey.toLowerCase()));
 };
 
-const isPlainObject = (value: any): boolean => {
+const shouldTraverse = (value: any): boolean => {
   if (value === null || typeof value !== 'object')
     return false;
-  const proto = Object.getPrototypeOf(value);
-  return proto === Object.prototype || proto === null;
+  if (value instanceof Date || Buffer.isBuffer(value))
+    return false;
+  // Streams and sockets (HTTP errors) are not walked.
+  if (typeof value.pipe === 'function')
+    return false;
+  return true;
 };
 
-// Returns a redacted copy; never mutates the input. Only plain objects and arrays are
-// traversed (Dates, Buffers, Errors, class instances are kept as-is) and cycles are cut.
+// Returns a redacted copy; never mutates the input. Dates and Buffers are left as-is.
+// Other objects, including class instances, are copied so sensitive own keys are removed.
+// Cycles are cut. __proto__ / constructor / prototype keys are dropped.
 const sanitizeContext = (context: any, seen: WeakSet<object> = new WeakSet()): any => {
-  if (!Array.isArray(context) && !isPlainObject(context))
+  if (!shouldTraverse(context))
     return context;
 
   if (seen.has(context))
     return '[Circular]';
   seen.add(context);
 
-  const sanitized: any = Array.isArray(context) ? [] : {};
+  if (Array.isArray(context))
+    return context.map((item) => sanitizeContext(item, seen));
+
+  const sanitized: any = {};
+
+  // Error name/message are not own enumerable keys; keep them so the context stays useful.
+  if (context instanceof Error) {
+    sanitized.name    = context.name;
+    sanitized.message = context.message;
+  }
 
   for (const key of Object.keys(context)) {
-    const value = context[key];
-    if (!Array.isArray(context) && isSensitiveKey(key))
+    if (key === '__proto__' || key === 'constructor' || key === 'prototype')
+      continue;
+    if (isSensitiveKey(key))
       sanitized[key] = '[REDACTED]';
     else
-      sanitized[key] = sanitizeContext(value, seen);
+      sanitized[key] = sanitizeContext(context[key], seen);
   }
 
   return sanitized;

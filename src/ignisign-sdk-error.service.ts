@@ -39,6 +39,12 @@ const sanitizeContext = (context: any, seen: WeakSet<object> = new WeakSet()): a
 
   const sanitized: any = {};
 
+  // Error name/message are not own enumerable keys; keep them so the context stays useful.
+  if (context instanceof Error) {
+    sanitized.name    = context.name;
+    sanitized.message = context.message;
+  }
+
   for (const key of Object.keys(context)) {
     if (key === '__proto__' || key === 'constructor' || key === 'prototype')
       continue;

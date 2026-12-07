@@ -88,6 +88,24 @@ const _logIfActivated = (...args) => {
   }
 }
 
+// Text of a caught error for the logs. The raw object is never logged: an HTTP error (for example
+// from an SDK call made inside a webhook callback) carries the request config and headers, API key included.
+const _errorTextForLog = (e: any): string => {
+  try {
+    if (e instanceof Error)
+      return e.stack || `${e.name}: ${e.message}`;
+
+    if (e !== null && typeof e === 'object') {
+      const status = e.response && e.response.status;
+      return status ? `status ${status}` : String(e.code || e.message || "unknown error");
+    }
+
+    return String(e);
+  } catch (_) {
+    return "unknown error";
+  }
+}
+
 const CONSOLE_YELLOW_COLOR = '\x1b[33m%s\x1b[0m';
 const IGNISIGN_SIGN_URL = process.env.IGNISIGN_SIGN_URL || DEFAULT_IGNISIGN_SIGN_URL;
 
@@ -752,12 +770,12 @@ export class IgnisignSdk extends IgnisignHttpApi {
           topic: actionDto.topic
         })
           .catch(e => {
-            console.error("[IGNISIGN SDK] Webhook: error when executing your webhook application callback", e)
+            console.error("[IGNISIGN SDK] Webhook: error when executing your webhook application callback", _errorTextForLog(e))
             return Promise.resolve()
           })
 
       } catch (e) {
-        console.error("[IGNISIGN SDK] Webhook: error when executing your webhook application callback", e)
+        console.error("[IGNISIGN SDK] Webhook: error when executing your webhook application callback", _errorTextForLog(e))
         return Promise.resolve()
       }
     }, Promise.resolve())
